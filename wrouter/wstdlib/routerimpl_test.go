@@ -19,6 +19,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/palantir/witchcraft-go-server/v3/wrouter"
 	"github.com/palantir/witchcraft-go-server/v3/wrouter/wstdlib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,8 +33,39 @@ func TestNew(t *testing.T) {
 	server := httptest.NewServer(router)
 	defer server.Close()
 
-	_, err := http.Get(server.URL + "/hello")
+	resp, err := http.Get(server.URL + "/hello")
 	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
 
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.True(t, handlerCalled)
+}
+
+func TestMethodMismatchUsesNotFoundHandler(t *testing.T) {
+	notFoundCalled := false
+	impl := wstdlib.New()
+	impl.RegisterNotFoundHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		notFoundCalled = true
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	impl.Register("GET", []wrouter.PathSegment{
+		{Type: wrouter.LiteralSegment, Value: "foo"},
+	}, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	server := httptest.NewServer(impl)
+	defer server.Close()
+
+	// POST to a path only registered for GET is routed to the not-found handler
+	// because the catch-all "/" pattern matches before ServeMux's 405 logic.
+	// This differs from wgorillamux and whttprouter (which return 405 and bypass
+	// the not-found handler), but is operationally preferable because the response
+	// goes through the full middleware chain (telemetry, JSON error format).
+	resp, err := http.Post(server.URL+"/foo", "", nil)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	assert.True(t, notFoundCalled)
 }
