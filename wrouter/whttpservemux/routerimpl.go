@@ -56,12 +56,15 @@ type router struct {
 }
 
 func (r *router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	// http.ServeMux.Handler returns an empty pattern when no registered handler
+	// applies to the request (both 404 not found and 405 method not allowed cases).
+	// We must call r.mux.ServeHTTP (not the returned handler h directly) because
+	// ServeMux.Handler does not populate named path wildcards on the request;
+	// only ServeMux.ServeHTTP sets req.PathValue, which PathParams relies on.
 	_, pattern := r.mux.Handler(req)
-	if pattern == "" {
-		if r.notFoundHandler != nil {
-			r.notFoundHandler.ServeHTTP(w, req)
-			return
-		}
+	if pattern == "" && r.notFoundHandler != nil {
+		r.notFoundHandler.ServeHTTP(w, req)
+		return
 	}
 	r.mux.ServeHTTP(w, req)
 }

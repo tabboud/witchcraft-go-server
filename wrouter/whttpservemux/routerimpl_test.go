@@ -33,29 +33,35 @@ func TestNew(t *testing.T) {
 			Type:  wrouter.LiteralSegment,
 			Value: "hello",
 		},
-	}, http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+	}, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		handlerCalled = true
+		w.WriteHeader(http.StatusOK)
 	}))
 
 	server := httptest.NewServer(router)
 	defer server.Close()
 
-	_, err := http.Get(server.URL + "/hello")
+	resp, err := http.Get(server.URL + "/hello")
 	require.NoError(t, err)
+	defer resp.Body.Close()
 
 	assert.True(t, handlerCalled)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
 
 func TestNotFoundHandler(t *testing.T) {
 	handlerCalled := false
-	router := whttpservemux.New(whttpservemux.NotFoundHandler(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+	router := whttpservemux.New(whttpservemux.NotFoundHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		handlerCalled = true
+		w.WriteHeader(http.StatusNotFound)
 	})))
 	server := httptest.NewServer(router)
 	defer server.Close()
 
-	_, err := http.Get(server.URL + "/hello")
+	resp, err := http.Get(server.URL + "/hello")
 	require.NoError(t, err)
+	defer resp.Body.Close()
 
 	assert.True(t, handlerCalled)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 }
